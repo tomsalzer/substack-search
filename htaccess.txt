@@ -1,0 +1,7 @@
+RewriteEngine Off
+
+<IfModule LiteSpeed>
+    CacheLookup off
+</IfModule>
+
+Options -Indexes

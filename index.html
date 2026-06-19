@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Newsletter Archive Search</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: #f5f5f0;
+    color: #1a1a1a;
+    min-height: 100vh;
+  }
+
+  header {
+    background: #1a1a1a;
+    color: #fff;
+    padding: 1.5rem 2rem;
+  }
+  header h1 { font-size: 1.25rem; font-weight: 600; letter-spacing: -0.01em; }
+  header p  { font-size: 0.85rem; color: #aaa; margin-top: 0.25rem; }
+
+  .search-bar {
+    background: #fff;
+    border-bottom: 1px solid #e0e0d8;
+    padding: 1rem 2rem;
+    display: flex;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    align-items: center;
+    position: sticky;
+    top: 0;
+    z-index: 10;
+  }
+
+  #q {
+    flex: 1;
+    min-width: 200px;
+    padding: 0.5rem 0.75rem;
+    font-size: 1rem;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    outline: none;
+    background: #fafafa;
+  }
+  #q:focus { border-color: #555; background: #fff; }
+
+  select {
+    padding: 0.5rem 0.75rem;
+    font-size: 0.9rem;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    background: #fafafa;
+    cursor: pointer;
+  }
+
+  button {
+    padding: 0.5rem 1.25rem;
+    font-size: 0.9rem;
+    background: #1a1a1a;
+    color: #fff;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  button:hover { background: #333; }
+
+  #status {
+    font-size: 0.85rem;
+    color: #666;
+    padding: 0 2rem;
+    margin-top: 0.75rem;
+    min-height: 1.2em;
+  }
+
+  #results {
+    max-width: 860px;
+    margin: 1rem auto;
+    padding: 0 1.5rem 3rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .card {
+    background: #fff;
+    border: 1px solid #e0e0d8;
+    border-radius: 8px;
+    padding: 1rem 1.25rem;
+    text-decoration: none;
+    color: inherit;
+    display: block;
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  .card:hover {
+    border-color: #999;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+  }
+
+  .card-title {
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.4;
+    color: #1a1a1a;
+    margin-bottom: 0.2rem;
+  }
+
+  .card-meta {
+    font-size: 0.78rem;
+    color: #888;
+    margin-bottom: 0.4rem;
+    display: flex;
+    gap: 0.75rem;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+
+  .badge {
+    background: #f0ede8;
+    color: #666;
+    font-size: 0.72rem;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+
+  .card-snippet {
+    font-size: 0.875rem;
+    color: #555;
+    line-height: 1.55;
+  }
+
+  mark {
+    background: #fff3b0;
+    color: #1a1a1a;
+    border-radius: 2px;
+    padding: 0 1px;
+  }
+
+  .empty {
+    text-align: center;
+    padding: 3rem;
+    color: #888;
+    font-size: 0.95rem;
+  }
+
+  .spinner {
+    display: inline-block;
+    width: 16px; height: 16px;
+    border: 2px solid #ddd;
+    border-top-color: #555;
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    vertical-align: middle;
+    margin-right: 6px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Newsletter Archive</h1>
+  <p>Full-text search across all issues</p>
+</header>
+
+<div class="search-bar">
+  <input type="search" id="q" placeholder="Search your archive…" autocomplete="off" autofocus>
+  <select id="year">
+    <option value="">All years</option>
+    <option value="2022">2022</option>
+    <option value="2023">2023</option>
+    <option value="2024">2024</option>
+    <option value="2025">2025</option>
+    <option value="2026">2026</option>
+  </select>
+  <select id="type">
+    <option value="">All types</option>
+    <option value="newsletter">Newsletter</option>
+    <option value="podcast">Podcast</option>
+  </select>
+  <button onclick="doSearch()">Search</button>
+</div>
+
+<div id="status"></div>
+<div id="results"></div>
+
+<script>
+const SEARCH_URL = 'search.php';
+
+let debounceTimer;
+
+function setStatus(html) {
+  document.getElementById('status').innerHTML = html;
+}
+
+function readMin(wc) {
+  if (!wc || wc < 100) return '';
+  return Math.round(wc / 200) + ' min read';
+}
+
+function renderCard(r) {
+  // TODO: Replace with your Substack URL, including www. if you use a custom domain.
+  // Example with custom domain:  'https://www.yourcustomdomain.com/p/' + r.slug
+  // Example with Substack domain: 'https://yourpublication.substack.com/p/' + r.slug
+  const url = 'https://www.yoursubstackdomain.com/p/' + r.slug;
+  const wc  = readMin(r.word_count);
+  const badge = r.type !== 'newsletter'
+    ? `<span class="badge">${r.type}</span>` : '';
+  const snippet = r.snippet || r.subtitle || '';
+  return `
+    <a class="card" href="${url}" target="_blank" rel="noopener">
+      <div class="card-title">${r.title}</div>
+      <div class="card-meta">
+        <span>${r.post_date}</span>
+        ${wc ? `<span>${wc}</span>` : ''}
+        ${badge}
+      </div>
+      ${snippet ? `<div class="card-snippet">${snippet}</div>` : ''}
+    </a>`;
+}
+
+async function doSearch() {
+  const q    = document.getElementById('q').value.trim();
+  const year = document.getElementById('year').value;
+  const type = document.getElementById('type').value;
+
+  if (!q && !year && !type) {
+    document.getElementById('results').innerHTML = '';
+    setStatus('');
+    return;
+  }
+
+  setStatus('<span class="spinner"></span> Searching…');
+
+  const params = new URLSearchParams();
+  if (q)    params.set('q', q);
+  if (year) params.set('year', year);
+  if (type) params.set('type', type);
+  params.set('limit', '50');
+
+  try {
+    const resp = await fetch(SEARCH_URL + '?' + params.toString());
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    const data = await resp.json();
+
+    if (data.error) {
+      setStatus('Error: ' + data.error);
+      return;
+    }
+
+    const count = data.count;
+    const label = q ? `<strong>${count}</strong> result${count !== 1 ? 's' : ''} for "<em>${q}</em>"` : `<strong>${count}</strong> issue${count !== 1 ? 's' : ''}`;
+    setStatus(label + (count === 50 ? ' — showing top 50' : ''));
+
+    if (!count) {
+      document.getElementById('results').innerHTML = '<div class="empty">No results found. Try a shorter or different keyword.</div>';
+      return;
+    }
+
+    document.getElementById('results').innerHTML = data.results.map(renderCard).join('');
+  } catch (e) {
+    setStatus('Search failed — ' + e.message);
+  }
+}
+
+document.getElementById('q').addEventListener('keydown', e => {
+  if (e.key === 'Enter') doSearch();
+});
+
+['year', 'type'].forEach(id => {
+  document.getElementById(id).addEventListener('change', doSearch);
+});
+
+document.getElementById('q').addEventListener('input', () => {
+  clearTimeout(debounceTimer);
+  debounceTimer = setTimeout(doSearch, 400);
+});
+</script>
+</body>
+</html>
