@@ -8,6 +8,8 @@ No Python. No command line. No ongoing maintenance beyond a few clicks after eac
 
 Built by Tom Salzer KJ7T for the [Random Wire](https://www.randomwire.us) newsletter. Live demo: [etherham.com/rw_search/](https://etherham.com/rw_search/)
 
+![Search interface screenshot](screenshot.png)
+
 ---
 
 ## What you get
