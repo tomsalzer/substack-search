@@ -159,6 +159,11 @@
     margin-right: 6px;
   }
   @keyframes spin { to { transform: rotate(360deg); } }
+ #hint {
+  font-size: 0.78rem;
+  color: #999;
+  padding: 0.4rem 2rem 0;
+}
 </style>
 </head>
 <body>
@@ -186,6 +191,7 @@
   <button onclick="doSearch()">Search</button>
 </div>
 
+<div id="hint">Tip: use quotes for exact phrases — "WIRES-X", "AllStar node"</div>
 <div id="status"></div>
 <div id="results"></div>
 
