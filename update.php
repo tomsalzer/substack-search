@@ -110,22 +110,18 @@ if ($logged_in && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['zipfil
                 $stmt->execute();
 
                 // Sync FTS index
-                $db->exec("DELETE FROM posts_fts WHERE post_id = '" . SQLite3::escapeString($post_id) . "'");
-                $fts = $db->prepare("
-                    INSERT INTO posts_fts(post_id, title, subtitle, body_text)
-                    VALUES (:pid, :title, :sub, :body)
-                ");
-                $fts->bindValue(':pid',   $post_id,  SQLITE3_TEXT);
-                $fts->bindValue(':title', $title,    SQLITE3_TEXT);
-                $fts->bindValue(':sub',   $subtitle, SQLITE3_TEXT);
-                $fts->bindValue(':body',  $body,     SQLITE3_TEXT);
-                $fts->execute();
-
                 $log[] = ($post_date ?: 'undated') . ' — ' . htmlspecialchars($title);
                 $added++;
             }
 
             $zip->close();
+
+            // Rebuild FTS index cleanly in one shot after all posts are upserted.
+            // Incremental delete/insert corrupts rowid mapping in content tables.
+            $db->exec("DELETE FROM posts_fts");
+            $db->exec("INSERT INTO posts_fts(rowid, post_id, title, subtitle, body_text)
+                        SELECT rowid, post_id, title, subtitle, body_text FROM posts");
+
             $db->close();
             $results = ['added' => $added, 'skipped' => $skipped, 'log' => $log];
 
