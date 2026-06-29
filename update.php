@@ -2,10 +2,7 @@
 session_start();
 
 // ── CONFIGURATION ─────────────────────────────────────────────────────────────
-// Change this password before uploading to your server.
 define('UPDATE_PASSWORD', 'changeme');
-
-// Absolute path to your database file. Same value as in search.php.
 define('DB_PATH', '/home/yourusername/private/randomwire_index.db');
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -41,14 +38,15 @@ if ($logged_in && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['zipfil
         try {
             $db = new SQLite3(DB_PATH);
             $db->busyTimeout(10000);
-            $db->exec('PRAGMA journal_mode=WAL');
+            $db->exec('PRAGMA journal_mode=DELETE');
+            $db->exec('PRAGMA synchronous=FULL');
 
             $zip = new ZipArchive();
             if ($zip->open($upload['tmp_name']) !== true) {
                 throw new Exception('Could not open zip file.');
             }
 
-            // Load metadata from posts.csv inside the zip
+            // Load metadata from posts.csv
             $meta      = [];
             $csv_index = $zip->locateName('posts.csv');
             if ($csv_index !== false) {
@@ -65,8 +63,11 @@ if ($logged_in && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['zipfil
                 }
             }
 
+            // Process all posts into the posts table first
             $added = $skipped = 0;
             $log   = [];
+
+            $db->exec('BEGIN TRANSACTION');
 
             for ($i = 0; $i < $zip->numFiles; $i++) {
                 $name = $zip->getNameIndex($i);
@@ -81,7 +82,6 @@ if ($logged_in && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['zipfil
                 $post_id  = $parts[0];
                 $slug     = $parts[1] ?? '';
 
-                // Strip tags to plain text
                 $body = strip_tags(preg_replace('#<(script|style|nav|footer)[^>]*>.*?</\1>#is', '', $html));
                 $body = trim(preg_replace('/\s+/', ' ', $body));
                 $word_count = str_word_count($body);
@@ -93,11 +93,9 @@ if ($logged_in && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['zipfil
                 $ptype     = $m['type']      ?? 'newsletter';
                 $audience  = $m['audience']  ?? 'everyone';
 
-                $stmt = $db->prepare("
-                    INSERT OR REPLACE INTO posts
+                $stmt = $db->prepare("INSERT OR REPLACE INTO posts
                     (post_id, slug, title, subtitle, post_date, type, audience, word_count, body_text)
-                    VALUES (:pid, :slug, :title, :sub, :date, :type, :aud, :wc, :body)
-                ");
+                    VALUES (:pid, :slug, :title, :sub, :date, :type, :aud, :wc, :body)");
                 $stmt->bindValue(':pid',   $post_id,    SQLITE3_TEXT);
                 $stmt->bindValue(':slug',  $slug,       SQLITE3_TEXT);
                 $stmt->bindValue(':title', $title,      SQLITE3_TEXT);
@@ -109,18 +107,21 @@ if ($logged_in && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['zipfil
                 $stmt->bindValue(':body',  $body,       SQLITE3_TEXT);
                 $stmt->execute();
 
-                // Sync FTS index
                 $log[] = ($post_date ?: 'undated') . ' — ' . htmlspecialchars($title);
                 $added++;
             }
 
+            $db->exec('COMMIT');
             $zip->close();
 
-            // Rebuild FTS index cleanly in one shot after all posts are upserted.
-            // Incremental delete/insert corrupts rowid mapping in content tables.
-            $db->exec("DELETE FROM posts_fts");
-            $db->exec("INSERT INTO posts_fts(rowid, post_id, title, subtitle, body_text)
-                        SELECT rowid, post_id, title, subtitle, body_text FROM posts");
+            // Rebuild standalone FTS table from posts in one clean transaction.
+            // Standalone FTS (no content= parameter) stores its own copy of the data
+            // so there is no rowid mapping to corrupt.
+            $db->exec('BEGIN TRANSACTION');
+            $db->exec('DELETE FROM posts_fts');
+            $db->exec("INSERT INTO posts_fts (post_id, title, subtitle, body_text)
+                        SELECT post_id, title, subtitle, body_text FROM posts");
+            $db->exec('COMMIT');
 
             $db->close();
             $results = ['added' => $added, 'skipped' => $skipped, 'log' => $log];
@@ -167,28 +168,20 @@ if ($logged_in && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['zipfil
       <input type="password" name="password" id="password" autofocus>
       <button type="submit">Sign in</button>
     </form>
-
   <?php else: ?>
     <div class="logout"><a href="update.php?logout=1">Sign out</a></div>
-
     <?php if ($error): ?><div class="error"><?= htmlspecialchars($error) ?></div><?php endif; ?>
-
     <?php if ($results): ?>
       <div class="success">
         <strong>Done.</strong>
         Added or updated <?= $results['added'] ?> post<?= $results['added'] !== 1 ? 's' : '' ?>.
-        <?php if ($results['skipped']): ?>
-          Skipped <?= $results['skipped'] ?> stub<?= $results['skipped'] !== 1 ? 's' : '' ?>.
-        <?php endif; ?>
+        <?php if ($results['skipped']): ?> Skipped <?= $results['skipped'] ?> stub<?= $results['skipped'] !== 1 ? 's' : '' ?>.<?php endif; ?>
       </div>
       <?php if ($results['log']): ?>
-        <div class="log">
-          <?php foreach ($results['log'] as $line): ?><?= $line ?><br><?php endforeach; ?>
-        </div>
+        <div class="log"><?php foreach ($results['log'] as $line): ?><?= $line ?><br><?php endforeach; ?></div>
       <?php endif; ?>
       <p class="note">Your search index has been updated. <a href="index.html">Go to search &rarr;</a></p>
     <?php endif; ?>
-
     <form method="post" enctype="multipart/form-data">
       <label for="zipfile">Substack export zip</label>
       <input type="file" name="zipfile" id="zipfile" accept=".zip">
