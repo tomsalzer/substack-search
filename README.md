@@ -18,6 +18,7 @@ Built by Tom Salzer KJ7T for the [Random Wire](https://www.randomwire.us) newsle
 - Filter by year and post type (newsletter, podcast, page)
 - Relevance-ranked results with highlighted snippets
 - Links that send readers directly to your Substack post
+- Shareable search links — put a search in the page URL (`?q=AllStar`) and the results load automatically
 - A web-based update tool — add new issues by uploading a zip, no coding required
 
 ---
@@ -135,6 +136,29 @@ Using FileZilla or cPanel File Manager, create two folders:
 Visit `https://yoursite.com/rw_search/search.php?q=test` in your browser. You should see a JSON response with results. If you see `{"error":"Database not found"}`, recheck the path in `search.php`.
 
 Then visit `https://yoursite.com/rw_search/` to confirm the search interface loads and returns results.
+
+---
+
+## Linking directly to a search
+
+The search page reads its search from the URL, so you can send someone a link that opens straight to the results. This is handy when answering a reader's question.
+
+| Parameter | Example | What it does |
+|-----------|---------|--------------|
+| `q` | `?q=AllStar` | The search term. Use quotes for an exact phrase. |
+| `year` | `&year=2025` | Limits results to one year. |
+| `type` | `&type=podcast` | Limits results to one post type (`newsletter` or `podcast`). |
+
+Examples:
+
+```
+https://yoursite.com/rw_search/?q=%22QSO+One%22
+https://yoursite.com/rw_search/?q=AllStar&year=2025
+```
+
+The easiest way to get a link is to run the search on the page, then copy the URL from your browser's address bar. The address bar updates as you type. The `%22` is the URL-encoded form of a quote mark; typing plain quotes into the address bar works too.
+
+Include the trailing slash after `rw_search/`. Without it the link still works, but the server adds an extra redirect.
 
 ---
 
