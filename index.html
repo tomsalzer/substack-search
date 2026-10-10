@@ -204,6 +204,10 @@ function setStatus(html) {
   document.getElementById('status').innerHTML = html;
 }
 
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
 function readMin(wc) {
   if (!wc || wc < 100) return '';
   return Math.round(wc / 200) + ' min read';
@@ -238,6 +242,7 @@ async function doSearch() {
   if (!q && !year && !type) {
     document.getElementById('results').innerHTML = '';
     setStatus('');
+    history.replaceState(null, '', location.pathname);
     return;
   }
 
@@ -247,6 +252,7 @@ async function doSearch() {
   if (q)    params.set('q', q);
   if (year) params.set('year', year);
   if (type) params.set('type', type);
+  history.replaceState(null, '', '?' + params.toString());
   params.set('limit', '50');
 
   try {
@@ -260,7 +266,7 @@ async function doSearch() {
     }
 
     const count = data.count;
-    const label = q ? `<strong>${count}</strong> result${count !== 1 ? 's' : ''} for "<em>${q}</em>"` : `<strong>${count}</strong> issue${count !== 1 ? 's' : ''}`;
+    const label = q ? `<strong>${count}</strong> result${count !== 1 ? 's' : ''} for "<em>${escapeHtml(q)}</em>"` : `<strong>${count}</strong> issue${count !== 1 ? 's' : ''}`;
     setStatus(label + (count === 50 ? ' — showing top 50' : ''));
 
     if (!count) {
@@ -286,6 +292,15 @@ document.getElementById('q').addEventListener('input', () => {
   clearTimeout(debounceTimer);
   debounceTimer = setTimeout(doSearch, 400);
 });
+
+// Load a search from the URL, e.g. ?q="QSO One"&year=2025
+(function () {
+  const p = new URLSearchParams(location.search);
+  if (p.has('q'))    document.getElementById('q').value    = p.get('q');
+  if (p.has('year')) document.getElementById('year').value = p.get('year');
+  if (p.has('type')) document.getElementById('type').value = p.get('type');
+  if (p.has('q') || p.has('year') || p.has('type')) doSearch();
+})();
 </script>
 </body>
 </html>
