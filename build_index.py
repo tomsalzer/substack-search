@@ -51,9 +51,7 @@ CREATE VIRTUAL TABLE posts_fts USING fts5(
     post_id UNINDEXED,
     title,
     subtitle,
-    body_text,
-    content='posts',
-    content_rowid='rowid'
+    body_text
 );
 """)
 
